@@ -170,7 +170,7 @@ const HEADER_VALUE_RULES = Object.freeze({
 
 // An RFC 8941 item: a token, then `;key` or `;key=value` parameters. Only spaces after `;` are allowed.
 const STRUCTURED_TOKEN_ITEM =
-  /^([a-z-]+)(?:; *[a-z*][a-z0-9_.*-]*(?:=(?:"(?:[ !#-[\]-~]|\\["\\])*"|[A-Za-z*][\w!#$%&'*+.^`|~:/-]*|-?\d{1,15}|-?\d{1,12}\.\d{1,3}|\?[01]|:[A-Za-z0-9+/=]*:))?)*$/;
+  /^([a-z-]+)(?:; *[a-z*][a-z0-9_.*-]*(?:=(?:"(?:[ !#-[\]-~]|\\["\\])*"|[A-Za-z*][\w!#$%&'*+.^`|~:/-]*|-?\d{1,15}|-?\d{1,12}\.\d{1,3}|\?[01]|:[A-Za-z0-9+/]*={0,2}:))?)*$/;
 
 function weakHeaderReason(name, rawValue, baselineValue) {
   const value = rawValue.trim();

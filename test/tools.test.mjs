@@ -381,6 +381,7 @@ test('audit_headers reports each weak baseline value with a structured finding (
     ['cross-origin-opener-policy', 'same-origin; =""', 'Cross-Origin-Opener-Policy'],
     ['cross-origin-opener-policy', 'same-origin ; report-to="x"', 'Cross-Origin-Opener-Policy'],
     ['cross-origin-opener-policy', 'same-origin; Report-To="x"', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'same-origin; x=:a=GVsbG8=:', 'Cross-Origin-Opener-Policy'],
     ['cross-origin-embedder-policy', 'require-corp;', 'Cross-Origin-Embedder-Policy'],
     ['cross-origin-embedder-policy', 'require-corp; report-to=', 'Cross-Origin-Embedder-Policy'],
     ['cross-origin-resource-policy', 'Same-Origin', 'Cross-Origin-Resource-Policy'],
