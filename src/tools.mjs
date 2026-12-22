@@ -171,9 +171,13 @@ const HEADER_VALUE_RULES = Object.freeze({
 function weakHeaderReason(name, rawValue, baselineValue) {
   const value = rawValue.trim();
   const lower = value.toLowerCase();
+  // Cross-origin policy values are case-sensitive. COOP and COEP may carry a report-to parameter.
+  const policyToken = value.split(';', 1)[0].trim();
   switch (name) {
     case 'Strict-Transport-Security': {
-      const match = /(?:^|;)\s*max-age\s*=\s*"?(\d{1,12})"?\s*(?:;|$)/i.exec(value);
+      const maxAges = value.split(';').map((d) => d.trim()).filter((d) => /^max-age\s*(?:=|$)/i.test(d));
+      if (maxAges.length > 1) return 'max-age appears more than once, so browsers may ignore the header';
+      const match = /^max-age\s*=\s*"?(\d{1,12})"?$/i.exec(maxAges[0] ?? '');
       if (!match) return 'max-age is missing or not a number';
       if (Number(match[1]) < HSTS_MIN_MAX_AGE) return `max-age ${match[1]} is below ${HSTS_MIN_MAX_AGE}`;
       return null;
@@ -193,18 +197,18 @@ function weakHeaderReason(name, rawValue, baselineValue) {
       const opened = [];
       for (const directive of value.split(',')) {
         const [feature, allowlist = ''] = directive.trim().split('=');
-        if (restricted.has(feature.trim().toLowerCase()) && /(?:^|[\s(])\*(?:[\s)]|$)/.test(allowlist.trim())) {
+        if (restricted.has(feature.trim().toLowerCase()) && /(?:^|[\s(])\*(?:[\s);]|$)/.test(allowlist.trim())) {
           opened.push(feature.trim().toLowerCase());
         }
       }
       return opened.length ? `grants ${opened.slice(0, 8).join(', ')} to every origin` : null;
     }
     case 'Cross-Origin-Opener-Policy':
-      return ['same-origin', 'same-origin-allow-popups'].includes(lower) ? null : 'policy is unsafe-none or invalid';
+      return ['same-origin', 'same-origin-allow-popups'].includes(policyToken) ? null : 'policy is unsafe-none or invalid';
     case 'Cross-Origin-Resource-Policy':
-      return ['same-origin', 'same-site'].includes(lower) ? null : 'policy is cross-origin or invalid';
+      return ['same-origin', 'same-site'].includes(value) ? null : 'policy is cross-origin or invalid';
     case 'Cross-Origin-Embedder-Policy':
-      return ['require-corp', 'credentialless'].includes(lower) ? null : 'policy is unsafe-none or invalid';
+      return ['require-corp', 'credentialless'].includes(policyToken) ? null : 'policy is unsafe-none or invalid';
     case 'X-Frame-Options':
       return ['deny', 'sameorigin'].includes(lower) ? null : 'value is not DENY or SAMEORIGIN';
     default:

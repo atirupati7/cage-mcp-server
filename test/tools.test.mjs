@@ -347,6 +347,16 @@ test('audit_headers accepts stronger or equivalent baseline values (issue #2)', 
   assert.equal(result.ok, true);
   assert.equal(typeof result.headerValueRules['Strict-Transport-Security'], 'string');
   assert.equal(Object.hasOwn(result.headerValueRules, 'Content-Security-Policy'), false);
+
+  const reporting = await callTool('audit_headers', {
+    headers: {
+      ...strong,
+      'cross-origin-opener-policy': 'same-origin; report-to="coop"',
+      'cross-origin-embedder-policy': 'require-corp; report-to="coep"',
+      'permissions-policy': 'camera=();report-to=main, geolocation=(self);report-to=main',
+    },
+  });
+  assert.deepEqual(reporting.weakHeaders, []);
 });
 
 test('audit_headers reports each weak baseline value with a structured finding (issue #2)', async () => {
@@ -362,7 +372,12 @@ test('audit_headers reports each weak baseline value with a structured finding (
     ['referrer-policy', 'strict-origin, no-referrer-when-downgrade', 'Referrer-Policy'],
     ['referrer-policy', 'bogus', 'Referrer-Policy'],
     ['permissions-policy', 'camera=*, microphone=()', 'Permissions-Policy'],
+    ['strict-transport-security', 'max-age=31536000; max-age=0', 'Strict-Transport-Security'],
+    ['permissions-policy', 'camera=*;report-to=main', 'Permissions-Policy'],
     ['cross-origin-opener-policy', 'unsafe-none', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'SAME-ORIGIN', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-resource-policy', 'Same-Origin', 'Cross-Origin-Resource-Policy'],
+    ['cross-origin-embedder-policy', 'Require-Corp', 'Cross-Origin-Embedder-Policy'],
     ['cross-origin-resource-policy', 'cross-origin', 'Cross-Origin-Resource-Policy'],
     ['cross-origin-embedder-policy', 'unsafe-none', 'Cross-Origin-Embedder-Policy'],
     ['x-frame-options', 'ALLOW-FROM https://evil.example', 'X-Frame-Options'],
