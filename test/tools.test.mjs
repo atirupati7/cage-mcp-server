@@ -282,3 +282,132 @@ test('invalid argument types and unknown envelope properties are rejected', asyn
     (error) => error.name === 'ToolInputError' && /unknown/.test(error.message),
   );
 });
+
+test('lint_security_code rejects Windows device names and unsafe filenames before touching the filesystem (issue #4)', async () => {
+  const devices = ['CON', 'PRN', 'AUX', 'NUL', 'COM1', 'COM9', 'LPT1', 'LPT9'];
+  const hostile = [
+    ...devices,
+    ...devices.map((name) => name.toLowerCase()),
+    'con.txt',
+    'Con.Txt',
+    'aux.mjs',
+    'nul.tar.gz',
+    'com1.js',
+    'lpt9.md',
+    'snippet.',
+    'snippet..',
+    'snippet. ',
+    'snippet ',
+    '.',
+    '..',
+    '../escape.mjs',
+    'dir/snippet.mjs',
+    'dir\\snippet.mjs',
+    '..\\escape.mjs',
+    'C:\\temp\\x.mjs',
+    'C:snippet.mjs',
+    '/etc/passwd',
+    'snippet.mjs\u0000.txt',
+    'snippet.mjs:stream',
+    'snip*pet.mjs',
+  ];
+  for (const filename of hostile) {
+    await assert.rejects(
+      callTool('lint_security_code', { code: 'export const x = 1;\n', filename }),
+      (error) => error.name === 'ToolInputError' && error.field === 'filename',
+      JSON.stringify(filename),
+    );
+  }
+});
+
+test('lint_security_code keeps accepting .mcp.json and ordinary portable names (issue #4)', async () => {
+  for (const filename of ['.mcp.json', 'snippet.mjs', 'console.js', 'nullable.ts', 'com10.js', 'lpt0.txt', 'auxiliary.py']) {
+    const result = await callTool('lint_security_code', { code: 'export const x = 1;\n', filename });
+    assert.equal(result.ok, true, filename);
+    assert.equal(result.scannedFilename, filename);
+  }
+});
+
+test('audit_headers accepts stronger or equivalent baseline values (issue #2)', async () => {
+  const strong = Object.fromEntries(
+    Object.entries(buildSecurityHeaders()).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+  Object.assign(strong, {
+    'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+    'x-content-type-options': 'NoSniff',
+    'referrer-policy': 'unsafe-url, strict-origin-when-cross-origin',
+    'cross-origin-opener-policy': 'same-origin-allow-popups',
+    'cross-origin-resource-policy': 'same-site',
+    'cross-origin-embedder-policy': 'credentialless',
+    'x-frame-options': 'SAMEORIGIN',
+    'permissions-policy': 'camera=(), microphone=(self), geolocation=()',
+  });
+  const result = await callTool('audit_headers', { headers: strong });
+  assert.deepEqual(result.weakHeaders, []);
+  assert.equal(result.ok, true);
+  assert.equal(typeof result.headerValueRules['Strict-Transport-Security'], 'string');
+  assert.equal(Object.hasOwn(result.headerValueRules, 'Content-Security-Policy'), false);
+
+  const reporting = await callTool('audit_headers', {
+    headers: {
+      ...strong,
+      'cross-origin-opener-policy': 'same-origin; report-to="coop"',
+      'cross-origin-embedder-policy': 'require-corp; report-to="coep"',
+      'permissions-policy': 'camera=();report-to=main, geolocation=(self);report-to=main',
+    },
+  });
+  assert.deepEqual(reporting.weakHeaders, []);
+});
+
+test('audit_headers reports each weak baseline value with a structured finding (issue #2)', async () => {
+  const base = Object.fromEntries(
+    Object.entries(buildSecurityHeaders()).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+  const cases = [
+    ['strict-transport-security', 'max-age=300', 'Strict-Transport-Security'],
+    ['strict-transport-security', 'includeSubDomains', 'Strict-Transport-Security'],
+    ['strict-transport-security', 'max-age=abc', 'Strict-Transport-Security'],
+    ['x-content-type-options', 'sniff', 'X-Content-Type-Options'],
+    ['referrer-policy', 'unsafe-url', 'Referrer-Policy'],
+    ['referrer-policy', 'strict-origin, no-referrer-when-downgrade', 'Referrer-Policy'],
+    ['referrer-policy', 'bogus', 'Referrer-Policy'],
+    ['permissions-policy', 'camera=*, microphone=()', 'Permissions-Policy'],
+    ['strict-transport-security', 'max-age=31536000; max-age=0', 'Strict-Transport-Security'],
+    ['permissions-policy', 'camera=*;report-to=main', 'Permissions-Policy'],
+    ['cross-origin-opener-policy', 'unsafe-none', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'SAME-ORIGIN', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'same-origin;', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'same-origin; report-to=', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'same-origin; =""', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'same-origin ; report-to="x"', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'same-origin; Report-To="x"', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-opener-policy', 'same-origin; x=:a=GVsbG8=:', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-embedder-policy', 'require-corp;', 'Cross-Origin-Embedder-Policy'],
+    ['cross-origin-embedder-policy', 'require-corp; report-to=', 'Cross-Origin-Embedder-Policy'],
+    ['cross-origin-resource-policy', 'Same-Origin', 'Cross-Origin-Resource-Policy'],
+    ['cross-origin-embedder-policy', 'Require-Corp', 'Cross-Origin-Embedder-Policy'],
+    ['cross-origin-resource-policy', 'cross-origin', 'Cross-Origin-Resource-Policy'],
+    ['cross-origin-embedder-policy', 'unsafe-none', 'Cross-Origin-Embedder-Policy'],
+    ['x-frame-options', 'ALLOW-FROM https://evil.example', 'X-Frame-Options'],
+  ];
+  for (const [key, value, header] of cases) {
+    const result = await callTool('audit_headers', { headers: { ...base, [key]: value } });
+    assert.equal(result.ok, false, `${key}: ${value}`);
+    assert.equal(result.weakHeaders.length, 1, `${key}: ${value}`);
+    const [finding] = result.weakHeaders;
+    assert.equal(finding.header, header);
+    assert.equal(finding.value, value);
+    assert.equal(finding.baseline, buildSecurityHeaders()[header]);
+    assert.equal(typeof finding.reason, 'string');
+  }
+});
+
+test('audit_headers bounds the echoed weak value and still redacts Set-Cookie (issue #2)', async () => {
+  const secretValue = 'cookie-value-that-must-not-be-echoed';
+  const result = await callTool('audit_headers', {
+    headers: { 'x-frame-options': 'A'.repeat(4000) },
+    setCookie: `session=${secretValue}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+  });
+  assert.equal(result.weakHeaders[0].value.length, 256);
+  assert.equal(JSON.stringify(result).includes(secretValue), false);
+});

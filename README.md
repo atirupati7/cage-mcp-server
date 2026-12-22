@@ -112,7 +112,7 @@ Refresh the MCP server list after saving.
 | MCP tool | Backing package | Purpose | Required input |
 | --- | --- | --- | --- |
 | `audit_path` | `pathcage` | Lexically resolve a path inside an absolute root and report traversal, encoded traversal and length violations. No filesystem access. | `path` |
-| `audit_headers` | `headersafe` | Validate header names and values, audit CSP and Set-Cookie strings, and compare supplied headers with a strict baseline. | one of `headers`, `csp`, `setCookie` |
+| `audit_headers` | `headersafe` | Validate header names and values, audit CSP and Set-Cookie strings, and compare supplied headers with a strict baseline: missing ones in `missingRecommendedHeaders`, present but weak ones (short HSTS `max-age`, `X-Frame-Options` other than `DENY`/`SAMEORIGIN`, permissive cross-origin or referrer policies, ...) in `weakHeaders` as `{ header, value, baseline, reason }`, with the comparison rules in `headerValueRules`. Stronger values are not reported. | one of `headers`, `csp`, `setCookie` |
 | `audit_redirect` | `redirectcage` | Evaluate relative or absolute redirect targets against explicit origin, host, protocol, query, fragment and blocked-path policy. | `target` |
 | `audit_env` | `envcage` | Parse dotenv text without expansion or interpolation, optionally validate a schema, and report secret hygiene without returning values. | `dotenv` |
 | `audit_cookie` | `cookiecage` | Parse Cookie headers with duplicate and encoding protection, or serialize a hardened Set-Cookie header. | `mode` plus mode fields |
@@ -123,6 +123,10 @@ Refresh the MCP server list after saving.
 | `lint_security_code` | `sentinel-lint` | Scan one bounded source snippet for dangerous eval and HTML sinks, command-injection patterns, hardcoded credential shapes, insecure MCP configuration and risky GitHub Actions patterns. | `code` |
 
 Every tool accepts a JSON object and returns both MCP text content and structured content. An unsafe audit result normally has `ok: false`; it is not a tool execution failure. `isError: true` is reserved for operational failures inside the tool.
+
+## Lifecycle
+
+Clients should send `initialize` first, as the MCP lifecycle expects. The server is intentionally lenient, though: `ping`, `tools/list` and `tools/call` are answered normally before `initialize`, and the answers are the same after it. Every tool is offline and stateless, and `initialize` negotiates nothing the tools depend on, so enforcing the order would add state without protecting anything. Notifications, including `notifications/initialized`, never receive a response. `initialize` itself must be a request with an id.
 
 ## Example JSON-RPC exchange
 
