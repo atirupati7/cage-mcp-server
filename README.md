@@ -126,7 +126,7 @@ Every tool accepts a JSON object and returns both MCP text content and structure
 
 ## Lifecycle
 
-Clients should send `initialize` first, as the MCP lifecycle expects. The server is intentionally lenient, though: `ping`, `tools/list` and `tools/call` are answered normally before `initialize`, and the answers are the same after it. Every tool is offline and stateless, and `initialize` negotiates nothing the tools depend on, so enforcing the order would add state without protecting anything, and would break harnesses that ping first for liveness. Notifications, including `notifications/initialized`, never receive a response. `initialize` itself must be a request with an id.
+Clients should send `initialize` first, as the MCP lifecycle expects. The server is intentionally lenient, though: `ping`, `tools/list` and `tools/call` are answered normally before `initialize`, and the answers are the same after it. Every tool is offline and stateless, and `initialize` negotiates nothing the tools depend on, so enforcing the order would add state without protecting anything. Notifications, including `notifications/initialized`, never receive a response. `initialize` itself must be a request with an id.
 
 ## Example JSON-RPC exchange
 

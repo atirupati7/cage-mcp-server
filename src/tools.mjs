@@ -168,11 +168,16 @@ const HEADER_VALUE_RULES = Object.freeze({
   'X-Frame-Options': 'must be DENY or SAMEORIGIN (ALLOW-FROM is obsolete and ignored by browsers)',
 });
 
+// An RFC 8941 item: a token, then `;key` or `;key=value` parameters. Only spaces after `;` are allowed.
+const STRUCTURED_TOKEN_ITEM =
+  /^([a-z-]+)(?:; *[a-z*][a-z0-9_.*-]*(?:=(?:"(?:[ !#-[\]-~]|\\["\\])*"|[A-Za-z*][\w!#$%&'*+.^`|~:/-]*|-?\d{1,15}|-?\d{1,12}\.\d{1,3}|\?[01]|:[A-Za-z0-9+/=]*:))?)*$/;
+
 function weakHeaderReason(name, rawValue, baselineValue) {
   const value = rawValue.trim();
   const lower = value.toLowerCase();
-  // Cross-origin policy values are case-sensitive. COOP and COEP may carry a report-to parameter.
-  const policyToken = value.split(';', 1)[0].trim();
+  // Cross-origin policy values are case-sensitive. COOP and COEP may carry a report-to parameter,
+  // and browsers ignore the whole header when any part of it is malformed.
+  const policyToken = STRUCTURED_TOKEN_ITEM.exec(value)?.[1] ?? '';
   switch (name) {
     case 'Strict-Transport-Security': {
       const maxAges = value.split(';').map((d) => d.trim()).filter((d) => /^max-age\s*(?:=|$)/i.test(d));
